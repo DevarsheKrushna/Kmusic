@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(kmusic LANGUAGES CXX)
+add_library(kmusic SHARED native.cpp)
+target_compile_features(kmusic PRIVATE cxx_std_17)
+target_compile_options(kmusic PRIVATE -O3 -Wall -Wextra)

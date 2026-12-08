@@ -1,0 +1,12 @@
+Kmusic
+Copyright 2026 Kmusic contributors
+
+Kmusic's original application code, launcher mark and fallback artwork are
+licensed under the Apache License, Version 2.0. See LICENSE.
+
+Includes the Gradle wrapper, copyright the original Gradle authors (Apache-2.0).
+The application uses AndroidX, Compose, Media3 and Material icons from Google
+and the Android Open Source Project, and Kotlin and kotlinx.coroutines from
+JetBrains and contributors (Apache-2.0). See DEPENDENCIES.md for sources.
+
+No audio, video, album artwork, lyrics or proprietary player software is bundled.
