@@ -1,14 +1,13 @@
 # Verification
 
-## Results on 8 December 2026
+## Results on 9 December 2026
 
 | Check | Observed outcome |
 |---|---|
-| Windows host, GCC 15.2, C++17 with warnings as errors | Passed the native regression suite on the actual equalizer header. |
-| PowerShell tests/check.ps1 | Passed XML well-formedness for four XML files, source manifest permission checks and official Gradle 8.13 wrapper SHA-256. These checks do not validate Android resource linking. |
-| Gradle Windows wrapper | Launched, then stopped because JAVA_HOME and java were unavailable. The Android SDK platform, NDK and Gradle dependency cache were not found in standard locations. Command-line requests to Google, Gradle and Maven hosts failed DNS resolution. |
-| Android assemble, lint, JVM unit tests | Blocked before Gradle initialization. No APK was produced. The included CI workflow has not run. |
-| Device, emulator, UI, audio route and performance tests | Pending. No screenshot, battery, latency, output fidelity or scrolling benchmark is claimed. |
+| Windows host, JDK 21, Android SDK and NDK | `:app:assembleDebug`, `:app:testDebugUnitTest` and `:app:lintDebug` passed. The generated APK signature was verified. |
+| GitHub Actions | Native DSP regression tests, Android build, JVM unit tests, APK artifact upload and Android lint passed on the `master` push. See the [workflow run](https://github.com/DevarsheKrushna/Kmusic/actions/runs/48126291103). |
+| APK release | The installable debug APK is attached to [release v0.1.0](https://github.com/DevarsheKrushna/Kmusic/releases/tag/v0.1.0). |
+| Device, emulator, UI, audio route and performance tests | Pending. No physical-device listening, screenshot, battery, latency, output fidelity or scrolling benchmark is claimed. |
 
 To repeat native tests use `.\tests\check.ps1` on Windows with MinGW g++, or run:
 

@@ -1,10 +1,10 @@
-# Kmusic checkpoint • 8 December 2026
+# Kmusic status • 9 December 2026
 
-**Stage** — Source implementation and host DSP checks complete. The first Android compilation, install, listening session and visual QA are pending. Treat this as a development snapshot.
+**Stage** — Android debug build, JVM unit tests, native DSP regression tests and Android lint pass locally and in GitHub Actions. The installable debug APK is available in [release v0.1.0](https://github.com/DevarsheKrushna/Kmusic/releases/tag/v0.1.0). Physical-device installation, listening session and visual QA remain pending; this is not a claim of device validation.
 
-## Exact next step
+## Next validation
 
-On a machine with the SDK packages in README.md, JDK 17 and Maven access, open the folder containing gradlew.bat. Run `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --stacktrace`. Fix the first failing task before feature work. If successful, install app/build/outputs/apk/debug/app-debug.apk and execute TESTING.md starting with a local track, the screen locked and playback controls. Record the device, API, build outcome and any fixes here. A GitHub workflow is included as an alternative build route. No remote has been configured.
+Install the APK on a supported Android device and work through the device-validation plan in [TESTING.md](TESTING.md). Record the device model, Android version, observed results and any fixes. Do not make playback quality, battery, latency or compatibility claims without measurements.
 
 ## Source map
 
@@ -13,7 +13,7 @@ On a machine with the SDK packages in README.md, JDK 17 and Maven access, open t
 - MainActivity.kt, Browse.kt, PlayerScreen.kt, Artwork.kt and Settings.kt implement navigation, search, library sections, queue editing, playback UI, themes and accessibility labels. Artwork jobs are limited to two and a 20 MiB decoded cache. Playlists.kt handles persistent playlist edits and M3U import/export.
 - Video.kt attaches a muted, audio-disabled player to the visible song only. Fit, Fill, Immersive, power saving, replace/remove, document grants and motion controls are implemented.
 - Lyrics.kt and LyricsParser.kt handle manual UTF-8 files, edits, timestamp scrolling and seek. ToneProcessor.kt reads exposed ID3 and Vorbis tags. The Media3 sink bridges to app/src/main/cpp for eight peaking filters, gain, balance, limiter and bypass. Track ReplayGain and user presets are optional.
-- Gradle wrapper, CI, build guide, notices, Apache-2.0, host regression tests and JUnit cases are included. Native tests, XML parsing, source permission checks and wrapper hash passed. See TESTING.md for scope and blockers.
+- Gradle wrapper, CI, contribution guidance, issue forms, security reporting guidance, build guide, notices, Apache-2.0, host regression tests and JUnit cases are included. See TESTING.md for verification scope.
 
 ## Known limits and remaining work
 

@@ -4,6 +4,10 @@ An offline Android player for Android 10 and newer (API 29+). The app reads the 
 
 **APK** — Download the installable debug APK from this repository's [Releases](https://github.com/DevarsheKrushna/Kmusic/releases). The Actions workflow also publishes build artifacts for successful runs. See [TESTING.md](TESTING.md) for verification and [DEPENDENCIES.md](DEPENDENCIES.md) for licenses.
 
+## Contributing
+
+Contributions and reproducible bug reports are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and checks, follow the [Code of Conduct](CODE_OF_CONDUCT.md), and see [SECURITY.md](SECURITY.md) to report a vulnerability privately.
+
 ## Build on Windows
 
 1. Extract the entire folder somewhere writable, for example `C:\Kmusic`. Open the directory containing `settings.gradle.kts` in Android Studio. Use a current stable Android Studio that supports Android Gradle Plugin 8.13.2. Select JDK 17 for Gradle, or use the bundled compatible JDK 21.
