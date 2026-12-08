@@ -2,7 +2,7 @@
 
 An offline Android player for Android 10 and newer (API 29+). The app reads the system music index and plays local files. No account, server, bundled media or network permission is required.
 
-**Build status** — This source snapshot has passed desktop DSP tests and basic file checks. It has not been compiled with the Android toolchain or run on a phone. There is no prebuilt APK in this archive. See [PROGRESS.md](PROGRESS.md) for the current checkpoint, [TESTING.md](TESTING.md) for verification and [DEPENDENCIES.md](DEPENDENCIES.md) for licenses.
+**APK** — Download the installable debug APK from this repository's [Releases](https://github.com/DevarsheKrushna/Kmusic/releases). The Actions workflow also publishes build artifacts for successful runs. See [TESTING.md](TESTING.md) for verification and [DEPENDENCIES.md](DEPENDENCIES.md) for licenses.
 
 ## Build on Windows
 
@@ -37,7 +37,7 @@ sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0" "ndk;28.
 bash gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-The included GitHub Actions workflow is optional. After pushing the full project to your own repository, choose **Actions → Android debug → Run workflow**. Download and extract the Kmusic-debug artifact from a successful build job. No signing secret is required. The workflow has not been run here.
+The included GitHub Actions workflow builds and tests the project. Choose **Actions → Android debug → Run workflow** to start it manually, then download the Kmusic-debug artifact from a successful run. No signing secret is required.
 
 ## Start listening
 
@@ -66,4 +66,4 @@ MediaStore must classify a file as music. Common candidates include MP3, FLAC, A
 
 The app requests no broad file-management permission. Android's document picker grants individual access for video, playlist and lyric files. MediaStore volume and row ID identify songs. Re-indexing, reformatting a card or deleting and recreating a file may change that identity. Playlist, favorite and video links may then need repair. Play counts count playback starts, including repeats. Normal pause or seek saves a checkpoint, with a periodic 15-second fallback during playback. Restart restores a paused queue. Sleep timers are session-only.
 
-The source is Apache-2.0 licensed. Keep LICENSE and NOTICE with redistributions and check [dependency notices](DEPENDENCIES.md) before public release.
+The source is Apache-2.0 licensed. Keep LICENSE and NOTICE with redistributions and check [dependency notices](DEPENDENCIES.md) before public release. Debug APKs use a debug signing key; replacing an installed APK signed with a different key requires uninstalling the old app first, which removes its local data.
