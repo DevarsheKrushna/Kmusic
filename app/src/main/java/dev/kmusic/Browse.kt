@@ -134,7 +134,7 @@ fun Browse(page: String,app: Kmusic,library: List<Song>,p: Prefs,query: String,c
             }
             if(page=="Search") item {
                 OutlinedTextField(query,change,Modifier.fillMaxWidth().padding(16.dp),singleLine=true,
-                    leadingIcon={Icon(Icons.Rounded.Search,null)},placeholder={Text("Songs, albums, artists…")},
+                    leadingIcon={Icon(Icons.Rounded.Search,null)},placeholder={Text("Songs, albums, artists.")},
                     shape=RoundedCornerShape(18.dp),trailingIcon={if(query.isNotEmpty()) Action(Icons.Rounded.Clear,"Clear") {change("")}})
             }
             if(kind=="Playlist") item { PlaylistTools(app,p,name,list,open,back) }
@@ -150,7 +150,7 @@ fun Browse(page: String,app: Kmusic,library: List<Song>,p: Prefs,query: String,c
                     kind=="Playlist" -> "Use the menu beside a song to add it here."
                     page=="Search" -> "Search by title, artist, genre or folder."
                     page=="Favorites" -> "Tap the heart in Now Playing to save a song."
-                    library.isEmpty() -> "Add songs to Music or check the folders you’ve selected."
+                    library.isEmpty() -> "Add songs to Music or check the folders you've selected."
                     else -> "Listen to a song to see it here."
                 }) {
                     if(library.isEmpty()) TextButton(onClick={open("Library settings")}) {Text("Library settings")}
@@ -171,7 +171,7 @@ fun Browse(page: String,app: Kmusic,library: List<Song>,p: Prefs,query: String,c
                 }
                 gridIndexed(list,key={ i,s -> if(kind=="Playlist") "$i:"+s.id else s.id }) { i,s ->
                     val plays=p["plays:"+s.id] ?: "0"
-                    Track(s,if(page=="Most played") s.artist+" · $plays plays" else s.artist,play={start(list,i)}) {
+                    Track(s,if(page=="Most played") s.artist+" � $plays plays" else s.artist,play={start(list,i)}) {
                         if(kind=="Playlist") {
                             EditOrder(i,list.size) { target ->
                                 val visible=list.map { it.id }.toSet()
@@ -213,8 +213,17 @@ fun HomeShelf(library: List<Song>,p: Prefs,open: (String)->Unit,start: (List<Son
         Section(if(!hasRecent) "New in albums" else "Listen again")
         LazyRow(contentPadding=PaddingValues(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(16.dp)) {
             itemsIndexed(shelves) { i,s ->
-                Sleeve(s,if(!hasRecent) s.album else s.title,s.artist,Modifier.width(184.dp)) {
+                Box(Modifier.width(252.dp).height(210.dp).clip(RoundedCornerShape(24.dp)).clickable {
                     if(!hasRecent) open("Albums|"+s.album) else start(shelves,i)
+                }) {
+                    Art(s,Modifier.fillMaxSize(),512,0)
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                        listOf(Color.Transparent,Color.Black.copy(.85f)),startY=75f)))
+                    Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
+                        Text(if(hasRecent) s.title else s.album,color=Color.White,fontSize=23.sp,
+                            fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        Text(s.artist,color=Color.White.copy(.86f),fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
                 }
             }
         }

@@ -23,6 +23,43 @@ class MusicService : MediaSessionService(), Player.Listener {
     private var ticker: Job? = null
     private var restored = false
     private val tone = ToneProcessor()
+    private val lyricsTrack = MutableStateFlow<Song?>(null)
+    private val lyricsPlaying = MutableStateFlow(false)
+    val onlineLyrics = MutableStateFlow<Pair<String,String>?>(null)
+    val lookingUpLyrics = MutableStateFlow<String?>(null)
+
+    private suspend fun observeLyrics() {
+        val cache = getSharedPreferences("downloaded_lyrics", MODE_PRIVATE)
+        combine(lyricsTrack, lyricsPlaying, app.prefs, app.embedded) { song, playing, prefs, tags ->
+            val local = tags?.takeIf { it.first == song?.id }?.second?.lyrics
+            val enabled = prefs.on("onlineLyrics",true) && prefs["lyrics:"+song?.id].isNullOrBlank()
+            Triple(song, playing && enabled, local)
+        }.distinctUntilChanged().collectLatest { (song, search, embedded) ->
+            onlineLyrics.value = null
+            lookingUpLyrics.value = null
+            if (song == null) return@collectLatest
+            val key = song.id + "/" + song.modified
+            val existing = withContext(Dispatchers.IO) { cache.getString(key,null) }
+            if (existing != null) {
+                onlineLyrics.value = song.id to existing
+                return@collectLatest
+            }
+            if (!search || (!embedded.isNullOrBlank() && withContext(Dispatchers.Default) {
+                    parseLyrics(embedded).firstOrNull()?.ms != null
+                })) return@collectLatest
+            delay(550)
+            lookingUpLyrics.value = song.id
+            try {
+                val found = withContext(Dispatchers.IO) { OnlineLyrics.find(song) } ?: return@collectLatest
+                onlineLyrics.value = song.id to found
+                withContext(Dispatchers.IO) { cache.edit().putString(key,found).apply() }
+            } catch (e: CancellationException) { throw e }
+            catch (_: java.io.IOException) { }
+            catch (_: org.json.JSONException) { }
+            finally { lookingUpLyrics.value = null }
+        }
+    }
+
     private var tagJob: Job? = null
     private fun refreshTags() {
         tagJob?.cancel()
@@ -52,6 +89,7 @@ class MusicService : MediaSessionService(), Player.Listener {
                     tone.config=settings.tone().native(enabled.toBoolean(),if(rg.toBoolean()) gain?.toFloatOrNull() ?: 0f else 0f)
                 }
             }
+            launch { observeLyrics() }
             val songs = app.songs.filterNotNull().first()
             val p = app.snapshot()
             val (list,index) = withContext(Dispatchers.Default) {
@@ -66,6 +104,8 @@ class MusicService : MediaSessionService(), Player.Listener {
             player.repeatMode = p["repeat"]?.toIntOrNull() ?: Player.REPEAT_MODE_OFF
             player.shuffleModeEnabled = p.on("shuffle")
             player.setPlaybackSpeed(p["speed"]?.toFloatOrNull() ?: 1f)
+            lyricsTrack.value = songs.firstOrNull { it.id == player.currentMediaItem?.mediaId }
+            lyricsPlaying.value = player.isPlaying
             restored = true
             player.addListener(this@MusicService)
             app.service.value = this@MusicService
@@ -110,6 +150,11 @@ class MusicService : MediaSessionService(), Player.Listener {
             app.save("repeat" to p.repeatMode.toString(),"shuffle" to p.shuffleModeEnabled.toString(),
                 "speed" to p.playbackParameters.speed.toString())
         if (events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) refreshTags()
+        if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION,Player.EVENT_IS_PLAYING_CHANGED)) {
+            val id = p.currentMediaItem?.mediaId
+            lyricsTrack.value = app.songs.value?.firstOrNull { it.id == id }
+            lyricsPlaying.value = p.isPlaying
+        }
         if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) pendingPlay = true
         if (p.isPlaying && pendingPlay) {
             pendingPlay = false
@@ -128,7 +173,7 @@ class MusicService : MediaSessionService(), Player.Listener {
         if (isPlaying) ticker = scope.launch { while (isActive) { delay(15000); checkpoint() } }
     }
     override fun onPlayerError(error: PlaybackException) {
-        app.error.value = "Can’t play this file. Check storage or try another track. (" + error.errorCodeName + ")"
+        app.error.value = "Can't play this file. Check storage or try another track. (" + error.errorCodeName + ")"
     }
     override fun onDestroy() {
         checkpoint()

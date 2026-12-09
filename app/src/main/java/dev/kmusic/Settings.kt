@@ -28,6 +28,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.*
 import org.json.JSONArray
 
+internal fun Prefs.cacheMB() = this["cacheMB"]?.toIntOrNull()?.coerceIn(50,500) ?: 300
+
 @Composable
 fun SwitchLine(name: String,detail: String,checked: Boolean,set: (Boolean)->Unit) {
     Row(Modifier.fillMaxWidth().clickable {set(!checked)}.padding(horizontal=20.dp,vertical=10.dp),
@@ -61,7 +63,7 @@ fun SettingsPage(page: String,app: Kmusic,service: MusicService,p: Prefs,all: Li
                 item {Link(Icons.Rounded.Palette,"Appearance","Theme, accent and motion") {open("Appearance")}}
                 item {Link(Icons.Rounded.Movie,"Video","Looping song previews") {open("Video")}}
                 item {Link(Icons.Rounded.Folder,"Library settings","Scan and choose folders") {open("Library settings")}}
-                item {Text("Kmusic  0.1.0  ·  Offline player",Modifier.padding(20.dp),fontSize=13.sp)}
+                item {Text("Kmusic  0.1.0  �  Offline player",Modifier.padding(20.dp),fontSize=13.sp)}
             }
             "Appearance" -> {
                 item {Section("Theme");Choices(listOf("System","Light","Dark"),p["theme"] ?: "System") {app.save("theme" to it)}}
@@ -70,8 +72,22 @@ fun SettingsPage(page: String,app: Kmusic,service: MusicService,p: Prefs,all: Li
                 item {SwitchLine("Reduce motion","Turn off video and player animations",p.on("reduce")) {app.save("reduce" to it.toString())}}
             }
             "Video" -> {
-                item {SwitchLine("Video previews","Choose a video from a song’s menu",p.on("videoEnabled",true)) {
+                item {SwitchLine("Video previews","Choose a video from a song's menu",p.on("videoEnabled",true)) {
                     app.save("videoEnabled" to it.toString())}}
+                item {SwitchLine("Automatic stock videos","Find Pexels clips for songs without a video",p.on("autoVideo")) {
+                    app.save("autoVideo" to it.toString())}}
+                item {
+                    var token by remember { mutableStateOf(p["pexelsKey"].orEmpty()) }
+                    OutlinedTextField(token,{token=it},Modifier.fillMaxWidth().padding(horizontal=20.dp),
+                        label={Text("Personal Pexels API key")},singleLine=true,
+                        visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    TextButton({app.save("pexelsKey" to token.trim())},enabled=token.trim()!=p["pexelsKey"].orEmpty()) {Text("Save key")}
+                }
+                item {Section("Video cache (MB)")
+                    Choices(listOf("50","150","300","500"),p.cacheMB().toString()) {
+                        app.save("cacheMB" to it)
+                        app.scope.launch { StockVideo.resize(app,it.toInt()) }
+                    }}
                 item {Section("Frame");Choices(listOf("Fill","Fit","Immersive"),p["fit"] ?: "Fill") {app.save("fit" to it)}}
                 item {SwitchLine("Respect Battery Saver","Show artwork while saving power",p.on("battery",true)) {
                     app.save("battery" to it.toString())}}
@@ -79,6 +95,9 @@ fun SettingsPage(page: String,app: Kmusic,service: MusicService,p: Prefs,all: Li
                     Modifier.padding(20.dp))}
             }
             "Playback" -> {
+                item { SwitchLine("Automatic lyrics","Look up song titles and artists on LRCLIB during playback",p.on("onlineLyrics",true)) {
+                    app.save("onlineLyrics" to it.toString())
+                } }
                 item {
                     Section("Playback speed")
                     Choices(listOf("0.5","0.75","1.0","1.1","1.25","1.5","1.75","2.0"),speed) {
@@ -109,7 +128,7 @@ fun SettingsPage(page: String,app: Kmusic,service: MusicService,p: Prefs,all: Li
                             app.save("only" to if(selected) null else folder,"exclude" to JSONArray((exclude-folder).toList()).toString())
                         }) {
                             Text(folder,fontWeight=FontWeight.Medium)
-                            Text(folders[folder].toString()+" songs"+if(selected) " · Only this folder" else "",fontSize=13.sp)
+                            Text(folders[folder].toString()+" songs"+if(selected) " � Only this folder" else "",fontSize=13.sp)
                         }
                         Switch(folder !in exclude && (p["only"]==null || selected),{checked->
                             val next=if(checked) exclude-folder else exclude+folder
@@ -196,13 +215,13 @@ fun EqualizerScreen(app: Kmusic,p: Prefs) {
                 change(tone.copy(balance=if(abs(it)<.025f) 0f else it))}
         }
         item {
-            SwitchLine("Peak limiter","Linked channels · sample peaks",tone.limit) {change(tone.copy(limit=it))}
+            SwitchLine("Peak limiter","Linked channels � sample peaks",tone.limit) {change(tone.copy(limit=it))}
             SwitchLine("ReplayGain","Track gain when available",p.on("rg")) {app.save("rg" to it.toString())}
             Text("Lower the preamp before boosting bands. Changes apply when you release a slider. Processing requires decoded PCM16.",
                 Modifier.padding(20.dp),fontSize=14.sp)
         }
         items(presets.keys.filter {it !in factory}) {name->
-            Link(Icons.Rounded.DeleteOutline,"Delete preset · $name") {app.save("preset:$name" to null)}
+            Link(Icons.Rounded.DeleteOutline,"Delete preset � $name") {app.save("preset:$name" to null)}
         }
     }
 }

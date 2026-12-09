@@ -28,10 +28,21 @@ import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-fun Lyrics(app: Kmusic,s: Song,player: Player,playing: Boolean,p: Prefs) {
+fun Lyrics(app: Kmusic,s: Song,player: Player,playing: Boolean,p: Prefs,service: MusicService) {
     val embedded by app.embedded.collectAsStateWithLifecycle()
     val key="lyrics:"+s.id
-    val raw=p[key] ?: embedded?.takeIf {it.first==s.id}?.second?.lyrics.orEmpty()
+    val online by service.onlineLyrics.collectAsStateWithLifecycle()
+    val searching by service.lookingUpLyrics.collectAsStateWithLifecycle()
+    val local = embedded?.takeIf { it.first == s.id }?.second?.lyrics
+    val downloaded = online?.takeIf { it.first == s.id }?.second
+    val raw = remember(key,p[key],local,downloaded) {
+        p[key] ?: when {
+            local.isNullOrBlank() -> downloaded.orEmpty()
+            downloaded.isNullOrBlank() || parseLyrics(local).firstOrNull()?.ms != null -> local
+            parseLyrics(downloaded).firstOrNull()?.ms != null -> downloaded
+            else -> local
+        }
+    }
     var editing by rememberSaveable(key) { mutableStateOf(false) }
     var draft by remember(key) { mutableStateOf("") }
     val picker=rememberLauncherForActivityResult(OpenDocument()) { uri ->
@@ -56,7 +67,9 @@ fun Lyrics(app: Kmusic,s: Song,player: Player,playing: Boolean,p: Prefs) {
                 TextButton(onClick={draft=raw;editing=true}) {Text("Edit")}
                 if(key in p) TextButton(onClick={app.save(key to null)}) {Text("Reset")}
             }
-            if(lines.isEmpty()) CenterMessage("No lyrics yet","Import a local file or type your own lyrics for "+s.title+".")
+            if(downloaded != null && raw == downloaded && key !in p) Text("Lyrics from LRCLIB",Modifier.padding(horizontal=24.dp),style=MaterialTheme.typography.labelMedium)
+            if(lines.isEmpty() && searching==s.id) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else if(lines.isEmpty()) CenterMessage("No lyrics yet","Import a local file or type your own lyrics for "+s.title+".")
             else {
                 val timed=lines.first().ms!=null
                 val time=if(timed) position(player,playing) else 0L

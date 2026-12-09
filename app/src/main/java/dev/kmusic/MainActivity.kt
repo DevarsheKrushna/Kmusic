@@ -99,10 +99,10 @@ fun KmusicApp(app: Kmusic) {
                             Uri.parse("package:"+app.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }) { Text("Open app settings") }
                 }
-                failed -> CenterMessage("Playback unavailable","Couldn’t connect to the playback service.") {
+                failed -> CenterMessage("Playback unavailable","Couldn't connect to the playback service.") {
                     Button(onClick={connection++}) { Text("Reconnect") }
                 }
-                current==null || library==null -> CenterMessage("Opening your library","Reading local audio…") {
+                current==null || library==null -> CenterMessage("Opening your library","Reading local audio.") {
                     CircularProgressIndicator()
                 }
                 else -> Studio(app,current,library,prefs,dark)
@@ -194,11 +194,18 @@ fun Studio(app: Kmusic, service: MusicService, all: List<Song>, prefs: Prefs, da
                 letterSpacing=(-.8).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
             if(root) Action(Icons.Rounded.Settings,"Settings") { open("Settings") }
         }
-        Box(Modifier.weight(1f)) {
+        val reveal = remember(page) { androidx.compose.animation.core.Animatable(if(prefs.on("reduce")) 1f else 0f) }
+        LaunchedEffect(page,prefs.on("reduce")) {
+            reveal.animateTo(1f,androidx.compose.animation.core.tween(if(prefs.on("reduce")) 0 else 240))
+        }
+        Box(Modifier.weight(1f).graphicsLayer {
+            alpha = reveal.value
+            translationY = 12.dp.toPx() * (1f-reveal.value)
+        }) {
             state.SaveableStateProvider(page) {
                 when(page) {
                     "Queue" -> QueueScreen(player,byId,revision)
-                    "Lyrics" -> if(current!=null) Lyrics(app,current,player,playing,prefs)
+                    "Lyrics" -> if(current!=null) key(current.id) { Lyrics(app,current,player,playing,prefs,service) }
                     "Settings","Playback","Appearance","Library settings","Video","Equalizer" ->
                         SettingsPage(page,app,service,prefs,all,revision,::open)
                     else -> Browse(page,app,library,prefs,query,{query=it},::open,::back,::start,{menuId=it.id})
@@ -209,10 +216,15 @@ fun Studio(app: Kmusic, service: MusicService, all: List<Song>, prefs: Prefs, da
         if(root) Row(Modifier.fillMaxWidth().padding(bottom=4.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
             tabs.forEach { (name,icon) ->
                 val selected = name==page
-                val tint = if(selected) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(.67f)
+                val tint by animateColorAsState(if(selected) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(.67f),
+                    androidx.compose.animation.core.tween(if(prefs.on("reduce")) 0 else 200),label="Tab selection")
+                val indicator by animateColorAsState(if(selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                    androidx.compose.animation.core.tween(if(prefs.on("reduce")) 0 else 200),label="Tab background")
                 Column(Modifier.weight(1f).semantics { this.selected=selected }.clickable { stack=listOf(name) }
                     .padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                    Icon(icon,null,tint=tint)
+                    Box(Modifier.background(indicator,CircleShape).padding(horizontal=14.dp,vertical=3.dp)) {
+                        Icon(icon,null,tint=tint)
+                    }
                     Text(name,fontSize=12.sp,color=tint,fontWeight=FontWeight.Medium)
                 }
             }

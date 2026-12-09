@@ -37,8 +37,13 @@ fun clock(ms: Long): String {
 @Composable
 fun Transport(player: Player, playing: Boolean, compact: Boolean = false) {
     if (!compact) Action(Icons.Rounded.SkipPrevious,"Previous",size=42) { player.seekToPrevious() }
-    Action(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-        if (playing) "Pause" else "Play",size=if (compact) 31 else 60) { player.toggle() }
+    if (compact) Action(if(playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+        if(playing) "Pause" else "Play",size=31) { player.toggle() }
+    else FilledIconButton(onClick={player.toggle()},modifier=Modifier.size(70.dp),
+        colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color.White,contentColor=Color(0xff201b25))) {
+        Icon(if(playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            if(playing) "Pause" else "Play",Modifier.size(39.dp))
+    }
     Action(Icons.Rounded.SkipNext,"Next",size=if (compact) 29 else 42) { player.seekToNextMediaItem() }
 }
 
@@ -87,7 +92,7 @@ private fun Scrubber(player: Player, playing: Boolean, song: Song) {
             inactiveTrackColor=Color.White.copy(.24f)))
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
         Text(clock(value.toLong()),fontSize=13.sp)
-        Text("−"+clock(end-value.toLong()),fontSize=13.sp)
+        Text("-"+clock(end-value.toLong()),fontSize=13.sp)
     }
 }
 
@@ -111,17 +116,32 @@ fun NowPlaying(song: Song, player: Player, playing: Boolean, prefs: Prefs, close
     val color by animateColorAsState(tone,tween(if(motion) 550 else 0),label="Sleeve color")
     val scale by animateFloatAsState(if (playing || !motion) 1f else .88f,
         tween(if(motion) 300 else 0),label="Sleeve size")
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val translation by animateFloatAsState(dragOffset,tween(if(dragging || !motion) 0 else 210),label="Player drag")
     val liked = prefs.on("fav:"+song.id)
     val immersive = pImmersive(prefs,song)
+    var credit by remember(song.id) { mutableStateOf<StockClip?>(null) }
     var showing by remember(song.id,prefs["video:"+song.id],immersive) {mutableStateOf(false)}
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer {
-            translationY = (1f-entry.value)*size.height*.14f
+            translationY = (1f-entry.value)*size.height*.28f + translation
             alpha = .45f+entry.value*.55f
         }.background(Brush.verticalGradient(listOf(
             lerp(Color(0xff13121a),color,.63f),lerp(Color(0xff100f17),color,.15f))))) {
+            val wash by produceState<android.graphics.Bitmap?>(null,cover) {
+                value = withContext(Dispatchers.Default) {
+                    cover?.let { android.graphics.Bitmap.createScaledBitmap(it,6,8,true) }
+                }
+            }
+            Crossfade(wash,Modifier.fillMaxSize(),animationSpec=tween(if(motion) 500 else 0),label="Artwork backdrop") { texture ->
+                if(texture!=null) Image(texture.asImageBitmap(),null,Modifier.fillMaxSize().alpha(.46f),
+                    contentScale=ContentScale.Crop,filterQuality=FilterQuality.Medium)
+            }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+                Color.Black.copy(.16f),Color.Transparent,Color.Black.copy(.70f)))))
             if(immersive) {
-                Preview(song,prefs,playing) { showing=it }
+                Preview(song,prefs,playing,{credit=it}) { showing=it }
                 if(showing) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                     0f to Color.Black.copy(.45f),.25f to Color.Transparent,.48f to Color.Black.copy(.12f),
                     .7f to Color.Black.copy(.72f),1f to Color.Black.copy(.93f))))
@@ -130,8 +150,16 @@ fun NowPlaying(song: Song, player: Player, playing: Boolean, prefs: Prefs, close
             Column(Modifier.fillMaxWidth().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),
                 horizontalAlignment=Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth().pointerInput(Unit) {
-                    var dy = 0f
-                    detectVerticalDragGestures(onDragStart={dy=0f},onDragEnd={if(dy>64.dp.toPx()) close()}) { _,d -> dy+=d }
+                    detectVerticalDragGestures(onDragStart={dragging=true},
+                        onDragCancel={dragging=false;dragOffset=0f},
+                        onDragEnd={
+                            if(dragOffset>72.dp.toPx()) close()
+                            dragging=false
+                            dragOffset=0f
+                        }) { change,d ->
+                        change.consume()
+                        dragOffset=(dragOffset+d).coerceAtLeast(0f)
+                    }
                 },verticalAlignment=Alignment.CenterVertically) {
                     Action(Icons.Rounded.KeyboardArrowDown,"Collapse player",size=32,run=close)
                     Text("NOW PLAYING",Modifier.weight(1f),textAlign=androidx.compose.ui.text.style.TextAlign.Center,
@@ -143,13 +171,27 @@ fun NowPlaying(song: Song, player: Player, playing: Boolean, prefs: Prefs, close
                 else Box(Modifier.size(side).scale(scale).shadow(22.dp,RoundedCornerShape(20.dp))
                     .clip(RoundedCornerShape(20.dp))) {
                     Art(song,Modifier.fillMaxSize(),960,20,bitmap)
-                    if(!immersive) Preview(song,prefs,playing)
+                    if(!immersive) Preview(song,prefs,playing,{credit=it})
                 }
                 Spacer(Modifier.height(28.dp))
                 Row(verticalAlignment=Alignment.CenterVertically) {
-                    Label(song.title,song.artist,Modifier.weight(1f),true)
+                    AnimatedContent(song.title to song.artist,Modifier.weight(1f),transitionSpec={
+                        (fadeIn(tween(if(motion) 220 else 0)) + slideInVertically(tween(if(motion) 220 else 0)) { it/5 })
+                            .togetherWith(fadeOut(tween(if(motion) 110 else 0)))
+                    },label="Track title") { (title,artist) ->
+                        Column {
+                            Text(title,fontWeight=FontWeight.Bold,fontSize=29.sp,lineHeight=33.sp,letterSpacing=(-.8).sp,
+                                maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Text(artist,color=Color.White.copy(.78f),fontSize=18.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
+                    }
                     Action(if(liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         if(liked) "Remove favorite" else "Favorite",if(liked) Color(0xffff97b2) else Color.White,run=favorite)
+                }
+                credit?.let { clip ->
+                    val handler = androidx.compose.ui.platform.LocalUriHandler.current
+                    Text(listOf(clip.creator,"Pexels").filter { it.isNotBlank() }.joinToString(" � "),
+                        Modifier.clickable { runCatching { handler.openUri(clip.page) } }.padding(6.dp),fontSize=12.sp)
                 }
                 Scrubber(player,playing,song)
                 Row(Modifier.fillMaxWidth().padding(vertical=10.dp),horizontalArrangement=Arrangement.SpaceEvenly,
