@@ -68,7 +68,8 @@ internal fun Preview(song: Song,p: Prefs,playing: Boolean,onCredit: (StockClip?)
                     clip = StockVideo.resolve(context,song,aspect,p["pexelsKey"].orEmpty(),p.cacheMB())
                 }
             }
-            val uri = manual ?: clip?.let { android.net.Uri.fromFile(it.file).toString() } ?: return@key
+            val uri = manual ?: clip?.let { android.net.Uri.fromFile(it.file).toString() }
+            if (uri != null) {
             var failed by remember {mutableStateOf(false)}
             if(failed && clip != null) {
                 LaunchedEffect(clip) { clip?.let { StockVideo.invalidate(it) } }
@@ -79,7 +80,8 @@ internal fun Preview(song: Song,p: Prefs,playing: Boolean,onCredit: (StockClip?)
                 var rendered by remember { mutableStateOf(false) }
                 val video=remember { try {
                     ExoPlayer.Builder(context).build()
-                } catch (_: RuntimeException) { null } } ?: return@key
+                } catch (_: RuntimeException) { null } }
+                if (video != null) {
                 DisposableEffect(video) {
                     try { with(video) {
                         volume=0f
@@ -106,6 +108,8 @@ internal fun Preview(song: Song,p: Prefs,playing: Boolean,onCredit: (StockClip?)
                         it.player=video
                         it.resizeMode=if(p["fit"]=="Fit") AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     })
+                }
+            }
             }
         }
     }
