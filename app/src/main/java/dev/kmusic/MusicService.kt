@@ -22,7 +22,8 @@ class MusicService : MediaSessionService(), Player.Listener {
     private var pendingPlay = true
     private var ticker: Job? = null
     private var restored = false
-    private val tone = ToneProcessor()
+    internal val tone = ToneProcessor()
+    val processingFormat get() = tone.format
     private val lyricsTrack = MutableStateFlow<Song?>(null)
     private val lyricsPlaying = MutableStateFlow(false)
     val onlineLyrics = MutableStateFlow<Pair<String,String>?>(null)
@@ -173,7 +174,7 @@ class MusicService : MediaSessionService(), Player.Listener {
         if (isPlaying) ticker = scope.launch { while (isActive) { delay(15000); checkpoint() } }
     }
     override fun onPlayerError(error: PlaybackException) {
-        app.error.value = "Can't play this file. Check storage or try another track. (" + error.errorCodeName + ")"
+        app.error.value = "Can’t play this file. Check storage or try another track. (" + error.errorCodeName + ")"
     }
     override fun onDestroy() {
         checkpoint()

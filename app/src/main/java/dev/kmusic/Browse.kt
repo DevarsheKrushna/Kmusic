@@ -55,11 +55,13 @@ fun Section(title: String) {
 @Composable
 fun Track(song: Song, detail: String = song.artist, highlighted: Boolean=false, play: () -> Unit,
           controls: @Composable RowScope.() -> Unit) {
+    val style=LocalStyle.current
+    val size=when(style["density"]) { "Compact"->36; "Roomy"->68; else->52 }
     Row(Modifier.fillMaxWidth().clickable(onClickLabel="Play "+song.title,onClick=play)
         .padding(start=18.dp,end=6.dp,top=7.dp,bottom=7.dp),verticalAlignment=Alignment.CenterVertically) {
-        Art(song,Modifier.size(52.dp))
+        if(style.on("art",true)) Art(song,Modifier.size(size.dp))
         CompositionLocalProvider(LocalContentColor provides if(highlighted) MaterialTheme.colorScheme.primary
-            else LocalContentColor.current) { Label(song.title,detail,Modifier.weight(1f).padding(horizontal=12.dp)) }
+            else LocalContentColor.current) { Label(song.title,if(style.on("listQuality")) song.mime.substringAfter("/").uppercase()+"  ·  "+detail else detail,Modifier.weight(1f).padding(horizontal=12.dp)) }
         controls()
     }
 }
@@ -116,12 +118,21 @@ fun Browse(page: String,app: Kmusic,library: List<Song>,p: Prefs,query: String,c
     val list=tracks.orEmpty()
     val gridState=rememberLazyGridState()
     LaunchedEffect(query) { if(page=="Search") gridState.scrollToItem(0) }
-    LazyVerticalGrid(if(grid) GridCells.Adaptive(155.dp) else GridCells.Fixed(1),state=gridState,
+    val tiles=page=="Library" && p.on("tiles",true)
+    Box(Modifier.fillMaxSize()) {
+    LazyVerticalGrid(if(tiles) GridCells.Fixed(2) else if(grid) GridCells.Adaptive(155.dp) else GridCells.Fixed(1),state=gridState,
         contentPadding=PaddingValues(bottom=24.dp)) {
         if(page=="Library") {
-            gridItems(categories) { (key,icon) -> Link(icon,key) { open(key) } }
-            item { Link(Icons.Rounded.QueueMusic,"Queue") { open("Queue") } }
-            item { Link(Icons.Rounded.FolderOpen,"Manage folders",library.size.toString()+" songs") {open("Library settings")} }
+            gridItems(categories) { (key,icon) ->
+                if(tiles) Column(Modifier.padding(6.dp).clip(RoundedCornerShape(22.dp))
+                    .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(.15f),MaterialTheme.colorScheme.surfaceContainerHigh)))
+                    .clickable { open(key) }.padding(18.dp)) {
+                    Icon(icon,null,Modifier.size(30.dp),tint=MaterialTheme.colorScheme.primary)
+                    Text(key,Modifier.padding(top=22.dp),fontSize=18.sp,fontWeight=FontWeight.Bold)
+                } else Link(icon,key) {open(key)}
+            }
+            item(span={GridItemSpan(maxLineSpan)}) { Link(Icons.Rounded.QueueMusic,"Queue") { open("Queue") } }
+            item(span={GridItemSpan(maxLineSpan)}) { Link(Icons.Rounded.FolderOpen,"Manage folders",library.size.toString()+" songs") {open("Library settings")} }
         } else if(page=="Playlists") {
             item { PlaylistTools(app,p,null,emptyList(),open,back) }
             item { Link(Icons.Rounded.Favorite,"Favorites") {open("Favorites")} }
@@ -129,13 +140,29 @@ fun Browse(page: String,app: Kmusic,library: List<Song>,p: Prefs,query: String,c
             gridItems(playlists) { n -> Link(Icons.Rounded.PlaylistPlay,n,p["list:$n"].ids().size.toString()+" songs") { open("Playlist|$n") } }
         } else {
             if(page=="Home") {
+                if(p.on("summary",true) && library.isNotEmpty()) item {
+                    val minutes=remember(library) {library.sumOf {it.duration}/60000}
+                    Row(Modifier.padding(horizontal=18.dp,vertical=8.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp))
+                        .background(MaterialTheme.colorScheme.primary).padding(20.dp),verticalAlignment=Alignment.CenterVertically) {
+                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onPrimary) {
+                            Label("Your collection","${library.size} songs  ·  ${minutes/60} h ${minutes%60} min",Modifier.weight(1f),true)
+                            Action(Icons.Rounded.Shuffle,"Shuffle library",size=32) { start(library.shuffled(),0) }
+                        }
+                    }
+                }
                 item { HomeShelf(library,p,open,start) }
                 if(list.isNotEmpty()) item { Section("Recently added") }
             }
             if(page=="Search") item {
-                OutlinedTextField(query,change,Modifier.fillMaxWidth().padding(16.dp),singleLine=true,
+                TextField(query,change,Modifier.fillMaxWidth().padding(16.dp),singleLine=true,
                     leadingIcon={Icon(Icons.Rounded.Search,null)},placeholder={Text("Songs, albums, artists.")},
-                    shape=RoundedCornerShape(18.dp),trailingIcon={if(query.isNotEmpty()) Action(Icons.Rounded.Clear,"Clear") {change("")}})
+                    colors=TextFieldDefaults.colors(focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent),shape=RoundedCornerShape(28.dp),trailingIcon={if(query.isNotEmpty()) Action(Icons.Rounded.Clear,"Clear") {change("")}})
+            }
+            if(page=="Search" && query.isBlank()) item {
+                Section("Browse by")
+                LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    items(listOf("Albums","Artists","Genres","Folders")) { name -> AssistChip({open(name)},{Text(name)}) }
+                }
             }
             if(kind=="Playlist") item { PlaylistTools(app,p,name,list,open,back) }
             if(tracks==null) item(span={GridItemSpan(maxLineSpan)}) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -171,7 +198,7 @@ fun Browse(page: String,app: Kmusic,library: List<Song>,p: Prefs,query: String,c
                 }
                 gridIndexed(list,key={ i,s -> if(kind=="Playlist") "$i:"+s.id else s.id }) { i,s ->
                     val plays=p["plays:"+s.id] ?: "0"
-                    Track(s,if(page=="Most played") s.artist+" � $plays plays" else s.artist,play={start(list,i)}) {
+                    Track(s,if(page=="Most played") s.artist+" · $plays plays" else s.artist,play={start(list,i)}) {
                         if(kind=="Playlist") {
                             EditOrder(i,list.size) { target ->
                                 val visible=list.map { it.id }.toSet()
@@ -189,6 +216,12 @@ fun Browse(page: String,app: Kmusic,library: List<Song>,p: Prefs,query: String,c
                 }
             }
         }
+    }
+    val scope=rememberCoroutineScope()
+    val scrolled by remember { derivedStateOf {gridState.firstVisibleItemIndex>5} }
+    if(scrolled && p.on("quick",true)) SmallFloatingActionButton({
+        scope.launch { if(p.on("reduce")) gridState.scrollToItem(0) else gridState.animateScrollToItem(0) }
+    },Modifier.align(Alignment.BottomEnd).padding(14.dp)) { Icon(Icons.Rounded.ArrowUpward,"Back to top") }
     }
 }
 

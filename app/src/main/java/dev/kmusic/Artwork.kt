@@ -92,7 +92,7 @@ fun Action(image: ImageVector, label: String, tint: Color = LocalContentColor.cu
 }
 
 @Composable
-fun Label(text: String, sub: String, modifier: Modifier, large: Boolean = false) {
+fun Label(text: String, sub: String, modifier: Modifier = Modifier, large: Boolean = false) {
     Column(modifier) {
         Text(text,fontSize=if (large) 23.sp else 16.sp,fontWeight=FontWeight.SemiBold,
             maxLines=if (large) 2 else 1,overflow=TextOverflow.Ellipsis)

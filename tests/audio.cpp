@@ -50,5 +50,46 @@ int main() {
     Equalizer eq(48000,2);eq.set(p);
     int16_t frame[]={1234,-1234};eq.process(frame,1);
     assert(frame[0]==0 && frame[1]==-1234);
+    // Check the actual transfer functions used by the UI response graph.
+    for(int kind:{1,2}) {
+        Peak shelf;
+        shelf.configure(48000,1000,6,.707,kind);
+        const double low=20*std::log10(shelf.magnitude({1,0}));
+        const double high=20*std::log10(shelf.magnitude({-1,0}));
+        assert(std::abs(low-(kind==1?6:0))<1e-5);
+        assert(std::abs(high-(kind==2?6:0))<1e-5);
+    }
+    Parameters room;
+    room.values[0]=1;
+    room.values[41]=.4f;
+    room.values[42]=.65f;
+    room.values[43]=.5f;
+    room.values[44]=20;
+    Equalizer echo(48000,2);
+    echo.set(room);
+    std::vector<int16_t> impulse(48000*2);
+    impulse[0]=impulse[1]=24000;
+    echo.process(impulse.data(),48000);
+    assert(std::abs(impulse[0]-14400)<=1);
+    assert(std::all_of(impulse.begin()+2,impulse.begin()+4700,[](auto x){return x==0;}));
+    assert(*std::max_element(impulse.begin()+4700,impulse.end())>2000);
+    Parameters dynamics;
+    dynamics.values[0]=1;
+    dynamics.values[39]=-20;
+    dynamics.values[40]=4;
+    Equalizer compression(48000,1);
+    compression.set(dynamics);
+    std::vector<int16_t> loud(24000,30000);
+    compression.process(loud.data(),24000);
+    assert(loud.back()<6000 && loud.back()>4000);
+    Parameters narrow;
+    narrow.values[0]=1;
+    narrow.values[38]=-1;
+    Equalizer mono(44100,2);
+    mono.set(narrow);
+    int16_t stereo[]={1234,-1234};
+    mono.process(stereo,1);
+    assert(stereo[0]==0 && stereo[1]==0);
+    std::cout<<"PASS: shelves, reverb pre-delay and tail, compression, stereo width\n";
     std::cout<<"PASS: bypass, flat, preamp, limiter, peak gain/cut, Q, balance, channel isolation, block boundaries\n";
 }

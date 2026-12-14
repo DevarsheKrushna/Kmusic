@@ -74,7 +74,7 @@ internal fun Preview(song: Song,p: Prefs,playing: Boolean,onCredit: (StockClip?)
             if(failed && clip != null) {
                 LaunchedEffect(clip) { clip?.let { StockVideo.invalidate(it) } }
             } else if(failed && !p.on("autoVideo")) {
-                Text("Video unavailable � Choose another",Modifier.statusBarsPadding().background(Color.Black.copy(.72f)).padding(10.dp),
+                Text("Video unavailable · Choose another",Modifier.statusBarsPadding().background(Color.Black.copy(.72f)).padding(10.dp),
                     color=Color.White,fontSize=13.sp)
             } else if (!failed) {
                 var rendered by remember { mutableStateOf(false) }

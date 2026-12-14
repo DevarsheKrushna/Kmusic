@@ -21,12 +21,12 @@ internal object StockVideo {
     private val lock = Mutex()
     private var retryAt = 0L
     private val themes = listOf(
-        Regex("rain|monsoon|baarish|????") to "rain window droplets",
-        Regex("night|jazz|raat|???") to "city night lights bokeh",
+        Regex("rain|monsoon|baarish|पाऊस") to "rain window droplets",
+        Regex("night|jazz|raat|रात") to "city night lights bokeh",
         Regex("dance|electro|disco|party") to "abstract neon lights",
         Regex("ocean|sea\\b|wave") to "gentle ocean waves",
         Regex("folk|acoustic|classical|morning") to "sunlight forest leaves",
-        Regex("love|romantic|pyaar|?????") to "sunset clouds"
+        Regex("love|romantic|pyaar|प्रेम") to "sunset clouds"
     )
 
     private fun directory(context: Context) = File(context.cacheDir, "stock-video").apply { mkdirs() }

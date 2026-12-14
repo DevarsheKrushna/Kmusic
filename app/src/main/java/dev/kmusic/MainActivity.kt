@@ -60,9 +60,28 @@ fun KmusicApp(app: Kmusic) {
         "Amber" -> if (dark) 0xffffbd70 else 0xff954700
         else -> if(dark) 0xffff829f else 0xffc21e51
     }
-    val scheme = if(dark) darkColorScheme(primary=Color(accent),onPrimary=Color.Black,
-        background=Color(0xff101014),surface=Color(0xff17171c),surfaceContainerHigh=Color(0xff292930))
-        else lightColorScheme(primary=Color(accent),background=Color(0xfffbfafc),
+    val accentTrack = if (prefs["accent"]=="Artwork") service?.let { session ->
+        var id by remember(session) { mutableStateOf(session.player.currentMediaItem?.mediaId) }
+        DisposableEffect(session) {
+            val listener=object: Player.Listener {
+                override fun onEvents(player: Player,events: Player.Events) { id=player.currentMediaItem?.mediaId }
+            }
+            session.player.addListener(listener)
+            onDispose { session.player.removeListener(listener) }
+        }
+        remember(id,songs) { songs?.firstOrNull {it.id==id} }
+    } else null
+    val art=accentTrack?.let {cover(it,160)}
+    val primary=remember(art,dark,accent) {
+        if(art==null) Color(accent) else runCatching {
+            val hsv=FloatArray(3)
+            android.graphics.Color.colorToHSV(art.getPixel(art.width/2,art.height/2),hsv)
+            Color.hsv(hsv[0],if(dark) .45f else .82f,if(dark) 1f else .55f)
+        }.getOrDefault(Color(accent))
+    }
+    val scheme = if(dark) darkColorScheme(primary=primary,onPrimary=Color.Black,
+        background=if(prefs.on("amoled")) Color.Black else Color(0xff101014),surface=Color(0xff17171c),surfaceContainerHigh=Color(0xff292930))
+        else lightColorScheme(primary=primary,background=Color(0xfffbfafc),
             surface=Color.White,surfaceContainerHigh=Color(0xfff1eef3))
     var granted by remember { mutableStateOf(app.allowed()) }
     var denied by rememberSaveable { mutableStateOf(false) }
@@ -105,7 +124,7 @@ fun KmusicApp(app: Kmusic) {
                 current==null || library==null -> CenterMessage("Opening your library","Reading local audio.") {
                     CircularProgressIndicator()
                 }
-                else -> Studio(app,current,library,prefs,dark)
+                else -> CompositionLocalProvider(LocalStyle provides prefs) { Studio(app,current,library,prefs,dark) }
             }
             if(error!=null) AlertDialog(onDismissRequest={app.error.value=null},
                 text={Text(error.orEmpty())},confirmButton={TextButton(onClick={app.error.value=null}) { Text("OK") }})
@@ -157,7 +176,7 @@ fun Studio(app: Kmusic, service: MusicService, all: List<Song>, prefs: Prefs, da
     }
     BackHandler(page!="Home") { back() }
     LaunchedEffect(current,page) {
-        if(current==null && (page=="Player" || page=="Lyrics")) stack=stack.filterNot { it=="Player" || it=="Lyrics" }.ifEmpty { listOf("Home") }
+        if(current==null && page in listOf("Player","Lyrics","Music Lab")) stack=stack.filterNot { it in listOf("Player","Lyrics","Music Lab") }.ifEmpty { listOf("Home") }
     }
     fun start(list: List<Song>,index: Int) {
         scope.launch {
@@ -168,8 +187,9 @@ fun Studio(app: Kmusic, service: MusicService, all: List<Song>, prefs: Prefs, da
             open("Player")
         }
     }
-    val tabs = listOf("Home" to Icons.Rounded.Home,"Library" to Icons.Rounded.LibraryMusic,
+    val availableTabs = listOf("Home" to Icons.Rounded.Home,"Library" to Icons.Rounded.LibraryMusic,
         "Playlists" to Icons.Rounded.QueueMusic,"Search" to Icons.Rounded.Search)
+    val tabs = (listOf("Home")+prefs.sections()).map { name->availableTabs.first {it.first==name} }
     val excluded = remember(prefs["exclude"]) { prefs["exclude"].ids().toSet() }
     val only = prefs["only"]
     val library by produceState<List<Song>>(emptyList(),all,excluded,only) {
@@ -189,7 +209,7 @@ fun Studio(app: Kmusic, service: MusicService, all: List<Song>, prefs: Prefs, da
         Row(Modifier.fillMaxWidth().padding(start=if(root) 20.dp else 4.dp,end=8.dp,top=8.dp,bottom=6.dp),
             verticalAlignment=Alignment.CenterVertically) {
             if(!root) Action(Icons.Rounded.ArrowBack,"Back",run=::back)
-            Text(if(page=="Home") "Kmusic" else page.substringAfter('|').substringBefore('\u001f'),
+            Text(if(page=="Home") prefs["homeTitle"] ?: "Kmusic" else if(page=="Equalizer") "Audio Studio" else page.substringAfter('|').substringBefore('\u001f'),
                 Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=if(root) 33.sp else 23.sp,
                 letterSpacing=(-.8).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
             if(root) Action(Icons.Rounded.Settings,"Settings") { open("Settings") }
@@ -204,6 +224,8 @@ fun Studio(app: Kmusic, service: MusicService, all: List<Song>, prefs: Prefs, da
         }) {
             state.SaveableStateProvider(page) {
                 when(page) {
+                    "Music Lab" -> if(current!=null) key(current.id) {MusicLab(current,player,app,prefs)}
+                    "Customization" -> Customize(app,prefs)
                     "Queue" -> QueueScreen(player,byId,revision)
                     "Lyrics" -> if(current!=null) key(current.id) { Lyrics(app,current,player,playing,prefs,service) }
                     "Settings","Playback","Appearance","Library settings","Video","Equalizer" ->
@@ -213,12 +235,12 @@ fun Studio(app: Kmusic, service: MusicService, all: List<Song>, prefs: Prefs, da
             }
         }
         if(current!=null && "Player" !in stack) Mini(current,player,playing) { open("Player") }
-        if(root) Row(Modifier.fillMaxWidth().padding(bottom=4.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
+        if(root) Row(Modifier.padding(horizontal=12.dp,vertical=5.dp).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh,RoundedCornerShape(28.dp)),horizontalArrangement=Arrangement.SpaceEvenly) {
             tabs.forEach { (name,icon) ->
                 val selected = name==page
                 val tint by animateColorAsState(if(selected) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(.67f),
                     androidx.compose.animation.core.tween(if(prefs.on("reduce")) 0 else 200),label="Tab selection")
-                val indicator by animateColorAsState(if(selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                val indicator by animateColorAsState(if(selected) MaterialTheme.colorScheme.primary.copy(.15f) else Color.Transparent,
                     androidx.compose.animation.core.tween(if(prefs.on("reduce")) 0 else 200),label="Tab background")
                 Column(Modifier.weight(1f).semantics { this.selected=selected }.clickable { stack=listOf(name) }
                     .padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally) {

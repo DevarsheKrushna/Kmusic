@@ -54,22 +54,20 @@ fun SettingsPage(page: String,app: Kmusic,service: MusicService,p: Prefs,all: Li
         if(page=="Library settings") value=withContext(Dispatchers.Default) {all.groupingBy {it.folder}.eachCount().toSortedMap()}
     }
     val exclude=remember(p["exclude"]) {p["exclude"].ids().toSet()}
-    if(page=="Equalizer") {EqualizerScreen(app,p);return}
+    if(page=="Equalizer") {EqualizerScreen(app,p,service);return}
     LazyColumn(contentPadding=PaddingValues(bottom=32.dp)) {
         when(page) {
             "Settings" -> {
-                item {Link(Icons.Rounded.Tune,"Equalizer","Eight parametric bands and preamp") {open("Equalizer")}}
-                item {Link(Icons.Rounded.Bedtime,"Playback","Speed and sleep timer") {open("Playback")}}
-                item {Link(Icons.Rounded.Palette,"Appearance","Theme, accent and motion") {open("Appearance")}}
-                item {Link(Icons.Rounded.Movie,"Video","Looping song previews") {open("Video")}}
-                item {Link(Icons.Rounded.Folder,"Library settings","Scan and choose folders") {open("Library settings")}}
-                item {Text("Kmusic  0.1.0  �  Offline player",Modifier.padding(20.dp),fontSize=13.sp)}
-            }
-            "Appearance" -> {
-                item {Section("Theme");Choices(listOf("System","Light","Dark"),p["theme"] ?: "System") {app.save("theme" to it)}}
-                item {Section("Accent");Choices(listOf("Rose","Iris","Lagoon","Amber"),p["accent"] ?: "Rose") {app.save("accent" to it)}}
-                item {SwitchLine("Artwork colors","Tint Now Playing",p.on("colors",true)) {app.save("colors" to it.toString())}}
-                item {SwitchLine("Reduce motion","Turn off video and player animations",p.on("reduce")) {app.save("reduce" to it.toString())}}
+                item {Panel("Listening") {
+                    Link(Icons.Rounded.Tune,"Audio Studio","EQ, dynamics and space") {open("Equalizer")}
+                    Link(Icons.Rounded.Bedtime,"Playback","Speed and sleep timer") {open("Playback")}
+                }}
+                item {Panel("Your Kmusic") {
+                    Link(Icons.Rounded.Palette,"Customization","Home, library, player and gestures") {open("Customization")}
+                    Link(Icons.Rounded.Movie,"Video","Looping song previews") {open("Video")}
+                    Link(Icons.Rounded.Folder,"Library settings","Scan and choose folders") {open("Library settings")}
+                }}
+                item {Panel("About") { Label("Kmusic "+BuildConfig.VERSION_NAME,"Build "+BuildConfig.VERSION_CODE+" · "+BuildConfig.BUILD_TYPE+" · "+BuildConfig.APPLICATION_ID,Modifier.padding(20.dp)) }}
             }
             "Video" -> {
                 item {SwitchLine("Video previews","Choose a video from a song's menu",p.on("videoEnabled",true)) {
@@ -128,7 +126,7 @@ fun SettingsPage(page: String,app: Kmusic,service: MusicService,p: Prefs,all: Li
                             app.save("only" to if(selected) null else folder,"exclude" to JSONArray((exclude-folder).toList()).toString())
                         }) {
                             Text(folder,fontWeight=FontWeight.Medium)
-                            Text(folders[folder].toString()+" songs"+if(selected) " � Only this folder" else "",fontSize=13.sp)
+                            Text(folders[folder].toString()+" songs"+if(selected) " · Only this folder" else "",fontSize=13.sp)
                         }
                         Switch(folder !in exclude && (p["only"]==null || selected),{checked->
                             val next=if(checked) exclude-folder else exclude+folder
@@ -161,67 +159,106 @@ private fun preset(gains: List<Int>,pre: Float)=Tone(flat.mapIndexed { i,b->b.co
 private val factory=mapOf("Flat" to Tone(),"Warm" to preset(listOf(3,2,1,0,-1,0,0,-1),-5f),
     "Vocals" to preset(listOf(-2,-1,-1,0,2,3,1,0),-5f),"Air" to preset(listOf(0,0,0,-1,0,1,2,3),-5f))
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-fun EqualizerScreen(app: Kmusic,p: Prefs) {
+fun EqualizerScreen(app: Kmusic,p: Prefs,service: MusicService) {
     val tone=remember(p["tone"]) {p["tone"].tone()}
     var index by rememberSaveable {mutableIntStateOf(0)}
+    var tab by rememberSaveable {mutableStateOf("EQ")}
     val band=tone.bands[index]
     var naming by rememberSaveable {mutableStateOf(false)}
     fun change(t: Tone) {app.save("tone" to t.encode())}
-    fun replace(b: Band) { change(tone.copy(bands=tone.bands.toMutableList().also {it[index]=b})) }
+    fun replace(b: Band) {change(tone.copy(bands=tone.bands.toMutableList().also {it[index]=b}))}
     val presets=factory+p.filterKeys {it.startsWith("preset:")}.mapKeys {it.key.drop(7)}.mapValues {it.value.tone()}
     if(naming) NameDialog("Save preset","",{it in presets},{naming=false}) {app.save("preset:$it" to tone.encode())}
+    val enabled=p.on("eq")
+    val second=p.on("compareB")
+    val rate=service.tone.rate
+    val response=remember(tone,rate) {service.tone.response(tone.native(true,0f),rate)}
     LazyColumn(contentPadding=PaddingValues(bottom=24.dp)) {
         item {
-            SwitchLine("Audio processing",if(p.on("eq")) "Parametric EQ active" else "Bypassed",p.on("eq")) {app.save("eq" to it.toString())}
-            Choices(presets.keys.toList(),presets.entries.firstOrNull {it.value==tone}?.key) {change(presets.getValue(it))}
-            Row(Modifier.padding(horizontal=10.dp)) {
-                TextButton(onClick={naming=true}) {Text("Save preset")}
-                TextButton(onClick={app.save("tone" to null,"rg" to null,"eq" to null)}) {Text("Reset all")}
+            SwitchLine("Audio processing",if(enabled) "Active on PCM16" else "Bypassed · edit a preset",enabled) {app.save("eq" to it.toString())}
+            Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                listOf("A","B").forEach {name->
+                    FilterChip((name=="B")==second,{
+                        if((name=="B")!=second) app.save("compareB" to (!second).toString(),
+                            "otherTone" to tone.encode(),"tone" to (p["otherTone"] ?: Tone().encode()))
+                    },{Text(name)})
+                }
+                TextButton({app.save("otherTone" to tone.encode())}) {Text("Copy to "+if(second) "A" else "B")}
+                TextButton({change(Tone())}) {Text("Reset")}
             }
+            ResponseChart(response,rate)
+            if(enabled) LevelMeter(service)
+            Choices(listOf("EQ","Dynamics","Space","Presets"),tab) {tab=it}
         }
-        item {
-            Dial("Preamp",tone.pre,-24f..12f,::db) {change(tone.copy(pre=it))}
-            Section("Parametric bands")
-            Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
-                tone.bands.forEachIndexed { i,b ->
-                    val color=if(index==i) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(.55f)
-                    Column(Modifier.weight(1f).clickable {index=i}.semantics {
-                        contentDescription="Band "+(i+1)+", "+b.hz.toInt()+" Hz, "+db(b.db)
-                        selected=index==i
-                    },horizontalAlignment=Alignment.CenterHorizontally) {
-                        Canvas(Modifier.height(90.dp).fillMaxWidth()) {
-                            drawLine(color.copy(.32f),androidx.compose.ui.geometry.Offset(0f,center.y),
-                                androidx.compose.ui.geometry.Offset(size.width,center.y))
-                            val y=center.y-b.db*size.height/30
-                            drawLine(color,center,center.copy(y=y),6.dp.toPx(),StrokeCap.Round)
-                            drawCircle(color,5.dp.toPx(),center.copy(y=y))
+        when(tab) {
+            "EQ" -> item {
+                Panel("Equalizer") {
+                    Choices(listOf("Graphic","Parametric"),if(tone.graphic) "Graphic" else "Parametric") {
+                        change(tone.copy(graphic=it=="Graphic"))
+                    }
+                    Dial("Preamp",tone.pre,-24f..12f,::db) {change(tone.copy(pre=it))}
+                    LazyRow(contentPadding=PaddingValues(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        itemsIndexed(tone.bands) {i,b ->
+                            val hz=(if(tone.graphic) flat[i].hz else b.hz).roundToInt()
+                            FilterChip(index==i,{index=i},{Text(if(b.active) "$hz Hz" else "$hz off")})
                         }
-                        Text((i+1).toString(),color=color,fontWeight=FontWeight.Bold)
+                    }
+                    key(index) {
+                        SwitchLine("Band ${index+1}","Enable this filter",band.active) {replace(band.copy(active=it))}
+                        if(!tone.graphic) {
+                            val types=listOf("Peak","Low shelf","High shelf")
+                            Choices(types,types[band.kind]) {replace(band.copy(kind=types.indexOf(it)))}
+                            Dial("Frequency",log10(band.hz),log10(20f)..log10(20000f),{10f.pow(it).roundToInt().toString()+" Hz"}) {
+                                replace(band.copy(hz=10f.pow(it).coerceIn(20f,20000f)))}
+                            Dial("Q",band.q,.2f..10f,{"%.2f".format(it)}) {replace(band.copy(q=it))}
+                        }
+                        Dial("Gain",band.db,-12f..12f,::db) {replace(band.copy(db=it))}
+                    }
+                }
+                Panel("Tone") {
+                    Dial("Bass · 120 Hz",tone.bass,-9f..9f,::db) {change(tone.copy(bass=it))}
+                    Dial("Presence · 4.2 kHz",tone.presence,-9f..9f,::db) {change(tone.copy(presence=it))}
+                }
+            }
+            "Dynamics" -> item {
+                Panel("Output") {
+                    SwitchLine("Peak limiter","Linked sample peaks",tone.limit) {change(tone.copy(limit=it))}
+                    SwitchLine("ReplayGain","Use embedded track gain",p.on("rg")) {app.save("rg" to it.toString())}
+                    Dial("Balance",tone.balance,-1f..1f,{if(abs(it)<.025f) "Center" else
+                        (if(it<0) "Left " else "Right ")+(abs(it)*100).roundToInt()+"%"}) {
+                        change(tone.copy(balance=if(abs(it)<.025f) 0f else it))}
+                }
+                Panel("Compressor") {
+                    Text("5 ms attack · 80 ms release · 1× bypasses compression",Modifier.padding(horizontal=18.dp))
+                    Dial("Threshold",tone.threshold,-48f..0f,{"%.1f dBFS".format(it)}) {change(tone.copy(threshold=it))}
+                    Dial("Ratio",tone.ratio,1f..10f,{"%.1f×".format(it)}) {change(tone.copy(ratio=it))}
+                }
+            }
+            "Space" -> item {
+                Panel("Soundstage") {
+                    Dial("Stereo width",tone.width,0f..1.8f,::percent) {change(tone.copy(width=it))}
+                }
+                Panel("Room reverb") {
+                    Text("Mono and stereo · set mix to zero for dry playback",Modifier.padding(horizontal=18.dp))
+                    RoomDial("Wet mix",tone.mix,0f.. .65f,::percent) {change(tone.copy(mix=it))}
+                    RoomDial("Feedback",tone.decay,0f.. .88f,::percent) {change(tone.copy(decay=it))}
+                    RoomDial("Damping",tone.damping,0f.. .95f,::percent) {change(tone.copy(damping=it))}
+                    RoomDial("Pre-delay",tone.delay,0f..150f,{"${it.roundToInt()} ms"}) {change(tone.copy(delay=it))}
+                }
+            }
+            "Presets" -> {
+                item {TextButton({naming=true},Modifier.padding(start=16.dp)) {Text("Save current preset")}}
+                items(presets.keys.toList()) {name->
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            Link(if(presets[name]==tone) Icons.Rounded.Check else Icons.Rounded.Tune,name) {change(presets.getValue(name))}
+                        }
+                        if(name !in factory) Action(Icons.Rounded.DeleteOutline,"Delete $name") {app.save("preset:$name" to null)}
                     }
                 }
             }
-        }
-        item {
-            key(index) {
-                Spacer(Modifier.height(16.dp))
-                Dial("Frequency",log10(band.hz),log10(20f)..log10(20000f),{10f.pow(it).roundToInt().toString()+" Hz"}) {
-                    replace(band.copy(hz=10f.pow(it).coerceIn(20f,20000f)))}
-                Dial("Gain",band.db,-12f..12f,::db) {replace(band.copy(db=it))}
-                Dial("Q",band.q,.2f..10f,{"%.2f".format(it)}) {replace(band.copy(q=it))}
-            }
-            Dial("Stereo balance",tone.balance,-1f..1f,{if(abs(it)<.025f) "Center" else
-                (if(it<0) "Left " else "Right ")+(abs(it)*100).roundToInt()+"%"}) {
-                change(tone.copy(balance=if(abs(it)<.025f) 0f else it))}
-        }
-        item {
-            SwitchLine("Peak limiter","Linked channels � sample peaks",tone.limit) {change(tone.copy(limit=it))}
-            SwitchLine("ReplayGain","Track gain when available",p.on("rg")) {app.save("rg" to it.toString())}
-            Text("Lower the preamp before boosting bands. Changes apply when you release a slider. Processing requires decoded PCM16.",
-                Modifier.padding(20.dp),fontSize=14.sp)
-        }
-        items(presets.keys.filter {it !in factory}) {name->
-            Link(Icons.Rounded.DeleteOutline,"Delete preset � $name") {app.save("preset:$name" to null)}
         }
     }
 }
